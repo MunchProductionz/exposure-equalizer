@@ -1,9 +1,13 @@
 """Load and validate project configuration from YAML files."""
 
+from datetime import date
 from pathlib import Path
+from typing import Annotated, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+SeriesId = Annotated[str, Field(pattern=r"^[A-Z0-9_-]+$")]
 
 
 class RunConfig(BaseModel):
@@ -15,12 +19,33 @@ class RunConfig(BaseModel):
     seed: int = Field(ge=0)
 
 
+class RetrievalConfig(BaseModel):
+    """Settings for downloading daily reference and market series."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date
+    end_date: date
+    fred_series: list[SeriesId] = Field(min_length=1)
+    yahoo_symbols: list[SeriesId] = Field(min_length=1)
+    output_dir: Path
+    timeout_seconds: float = Field(gt=0, allow_inf_nan=False, strict=True)
+
+    @model_validator(mode="after")
+    def validate_date_range(self) -> Self:
+        """Require chronological inclusive date bounds."""
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        return self
+
+
 class ProjectConfig(BaseModel):
     """Validated configuration for an exposure-equalizer run."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
     run: RunConfig
+    retrieval: RetrievalConfig
 
 
 def load_config(base_path: Path, override_path: Path | None = None) -> ProjectConfig:
