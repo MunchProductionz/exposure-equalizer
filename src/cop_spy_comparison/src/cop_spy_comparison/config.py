@@ -1,0 +1,46 @@
+"""Validate the settings used by the COP and SPY comparison."""
+
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from exposure_equalizer.config import SeriesId
+
+
+class ComparisonConfig(BaseModel):
+    """Settings for the walk-forward comparison and its report."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    cop_symbol: SeriesId
+    spy_symbol: SeriesId
+    peer_symbols: list[SeriesId] = Field(min_length=2, max_length=2)
+    oil_series: SeriesId
+    market_series: SeriesId
+    yield_series: SeriesId
+    dollar_series: SeriesId
+    cash_series: SeriesId
+    lookback_years: int = Field(ge=1)
+    trading_cost_bps: float = Field(ge=0, allow_inf_nan=False)
+    annual_borrow_cost_bps: float = Field(ge=0, allow_inf_nan=False)
+    coefficient_floor: float = Field(gt=0, allow_inf_nan=False)
+    report_path: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_symbols(self) -> Self:
+        """Require distinct tradable symbols and distinct reference series."""
+        tradables = [self.cop_symbol, self.spy_symbol, *self.peer_symbols]
+        references = [
+            self.oil_series,
+            self.market_series,
+            self.yield_series,
+            self.dollar_series,
+            self.cash_series,
+        ]
+        if len(set(tradables)) != len(tradables):
+            raise ValueError("tradable symbols must be distinct")
+        if len(set(references)) != len(references):
+            raise ValueError("reference series must be distinct")
+        if set(tradables).intersection(references):
+            raise ValueError("tradable and reference identifiers must be distinct")
+        return self

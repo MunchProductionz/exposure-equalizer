@@ -8,3 +8,18 @@ retrieval:
   yahoo_symbols: [COP, EOG, FANG, USO, SPY, IEF, UUP]
   output_dir: data/raw
   timeout_seconds: 30
+projects:
+  cop_spy_comparison:
+    cop_symbol: COP
+    spy_symbol: SPY
+    peer_symbols: [EOG, FANG]
+    oil_series: DCOILWTICO
+    market_series: SP500
+    yield_series: DGS10
+    dollar_series: DTWEXBGS
+    cash_series: DTB3
+    lookback_years: 3
+    trading_cost_bps: 5.0
+    annual_borrow_cost_bps: 30.0
+    coefficient_floor: 0.000001
+    report_path: outputs/iteration_2/cop_spy_comparison.md

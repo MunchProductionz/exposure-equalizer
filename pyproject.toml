@@ -21,3 +21,9 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.uv.workspace]
+members = ["src/cop_spy_comparison"]
+
+[tool.uv.sources]
+exposure-equalizer = { workspace = true }
