@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from cop_spy_comparison.comparison import (
+    Factor,
     evaluate_policies,
     market_suppression,
     signed_ratio,
@@ -60,6 +61,26 @@ def test_signed_ratios_and_suppression() -> None:
     assert market_suppression(1, 0, 0.000001) is None
 
 
+def test_target_selection_preserves_trade_sign(comparison_config: ComparisonConfig) -> None:
+    """Size each hedge from its target and retain the negative yield beta."""
+    random = np.random.default_rng(12)
+    rows: list[WeeklyReturn] = []
+    friday = date(2016, 1, 1)
+    while friday <= date(2019, 3, 29):
+        values = random.normal(size=4)
+        features = (float(values[0]), float(values[1]), float(values[2]), float(values[3]))
+        cop = 0.8 * features[1] + 0.02 * features[2] + 0.4 * features[3]
+        fund = 1.2 * features[1] - 0.04 * features[2] + 0.7 * features[3]
+        rows.append(WeeklyReturn(friday, features, cop, fund, 0.0))
+        friday += timedelta(days=7)
+
+    yield_result = evaluate_policies(rows, comparison_config, target=Factor.YIELD)
+    dollar_result = evaluate_policies(rows, comparison_config, target=Factor.DOLLAR)
+
+    assert yield_result.policies[2].average_weight == pytest.approx(0.5)
+    assert dollar_result.policies[2].average_weight == pytest.approx(-0.4 / 0.7)
+
+
 def test_weekly_cash_peer_and_gap_arithmetic(comparison_config: ComparisonConfig) -> None:
     """Use prior cash, equal peer weights and consecutive weekly marks only."""
     before = {
@@ -95,5 +116,5 @@ def test_weekly_cash_peer_and_gap_arithmetic(comparison_config: ComparisonConfig
     assert len(rows) == 1
     assert rows[0].features == pytest.approx((-2, 0.01, 10, -0.01))
     assert rows[0].cop_excess == pytest.approx(0.039)
-    assert rows[0].spy_excess == pytest.approx(0.019)
+    assert rows[0].hedge_excess == pytest.approx(0.019)
     assert rows[0].peer_spread == pytest.approx(0.02)

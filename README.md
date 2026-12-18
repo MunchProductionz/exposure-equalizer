@@ -56,6 +56,16 @@ peer spread separately. The default destination is
 comparison override. The [iteration 2 spec](docs/specs/iteration_2/cop_spy_comparison.md)
 describes the walk-forward fit and cost assumptions.
 
+Run the separate IEF yield and UUP dollar comparisons on the same local data.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop --rate-dollar
+```
+
+The default rate and dollar report is `outputs/iteration_3/cop_rate_dollar_comparison.md`.
+See the [iteration 3 spec](docs/specs/iteration_3/cop_rate_dollar_comparison.md)
+for the two hedge targets and how retention is calculated.
+
 Run the retrieval and comparison tests together with the whole workspace installed.
 
 ```sh
