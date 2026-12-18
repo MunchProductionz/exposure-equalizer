@@ -40,3 +40,24 @@ a YAML override. Git ignores the default download directory.
 See the [concept](docs/concept/exposure-equalizer.md) and
 [iteration 1 spec](docs/specs/iteration_1/retrieval.md) for the case study and
 source choices.
+
+## Compare the COP hedges
+
+With the case-study data downloaded, run the comparison project from the
+repository root.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop
+```
+
+The report compares no, half, and full SPY hedges on COP and reports the EOG/FANG
+peer spread separately. The default destination is
+`outputs/iteration_2/cop_spy_comparison.md`. Use `--experiment NAME` for a
+comparison override. The [iteration 2 spec](docs/specs/iteration_2/cop_spy_comparison.md)
+describes the walk-forward fit and cost assumptions.
+
+Run the retrieval and comparison tests together with the whole workspace installed.
+
+```sh
+uv run --locked --all-packages pytest tests src/cop_spy_comparison/tests
+```

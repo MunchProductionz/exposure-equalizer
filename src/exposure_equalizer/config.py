@@ -46,6 +46,7 @@ class ProjectConfig(BaseModel):
 
     run: RunConfig
     retrieval: RetrievalConfig
+    projects: dict[str, dict[str, object]] = Field(default_factory=dict)
 
 
 def load_config(base_path: Path, override_path: Path | None = None) -> ProjectConfig:

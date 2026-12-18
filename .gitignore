@@ -224,3 +224,6 @@ __marimo__/
 
 # Downloaded market data
 /data/raw/
+
+# Generated comparison reports
+/outputs/
