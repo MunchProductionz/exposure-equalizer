@@ -1,0 +1,3 @@
+run:
+  name: baseline
+  seed: 42
