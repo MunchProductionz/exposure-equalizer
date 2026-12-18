@@ -7,6 +7,16 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from exposure_equalizer.config import SeriesId
 
 
+class RateDollarConfig(BaseModel):
+    """Settings for the separate rate and dollar comparison."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    ief_symbol: SeriesId
+    uup_symbol: SeriesId
+    report_path: str = Field(min_length=1)
+
+
 class ComparisonConfig(BaseModel):
     """Settings for the walk-forward comparison and its report."""
 
@@ -25,11 +35,14 @@ class ComparisonConfig(BaseModel):
     annual_borrow_cost_bps: float = Field(ge=0, allow_inf_nan=False)
     coefficient_floor: float = Field(gt=0, allow_inf_nan=False)
     report_path: str = Field(min_length=1)
+    rate_dollar: RateDollarConfig | None = None
 
     @model_validator(mode="after")
     def validate_symbols(self) -> Self:
         """Require distinct tradable symbols and distinct reference series."""
         tradables = [self.cop_symbol, self.spy_symbol, *self.peer_symbols]
+        if self.rate_dollar is not None:
+            tradables.extend((self.rate_dollar.ief_symbol, self.rate_dollar.uup_symbol))
         references = [
             self.oil_series,
             self.market_series,

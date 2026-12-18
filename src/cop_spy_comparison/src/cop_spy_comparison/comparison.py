@@ -1,14 +1,15 @@
-"""Fit and evaluate quarterly SPY hedge policies without look-ahead."""
+"""Fit and evaluate quarterly fund hedge policies without look-ahead."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from enum import IntEnum
 from pathlib import Path
 from typing import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
 
-from cop_spy_comparison.config import ComparisonConfig
+from cop_spy_comparison.config import ComparisonConfig, RateDollarConfig
 from cop_spy_comparison.data import (
     Features,
     WeeklyReturn,
@@ -21,6 +22,15 @@ FRACTIONS = (0.0, 0.5, 1.0)
 FloatArray = NDArray[np.float64]
 
 
+class Factor(IntEnum):
+    """Positions of the reference factors in weekly returns and fitted exposures."""
+
+    OIL = 0
+    MARKET = 1
+    YIELD = 2
+    DOLLAR = 3
+
+
 @dataclass(frozen=True)
 class PolicyResult:
     """Held-out exposures and performance for one hedge fraction."""
@@ -30,7 +40,12 @@ class PolicyResult:
     worst_week: float
     coefficients: Features
     oil_retention: float | None
-    market_suppression: float | None
+    target_suppression: float | None
+
+    @property
+    def market_suppression(self) -> float | None:
+        """Return suppression for callers of the original market comparison."""
+        return self.target_suppression
 
 
 @dataclass(frozen=True)
@@ -60,10 +75,10 @@ def _fit_exposures(
 
 
 def _tradable_returns(rows: Sequence[WeeklyReturn]) -> FloatArray:
-    """Build the COP and SPY excess-return columns."""
+    """Build the COP and selected fund excess-return columns."""
     returns: list[tuple[float, float]] = []
     for row in rows:
-        returns.append((row.cop_excess, row.spy_excess))
+        returns.append((row.cop_excess, row.hedge_excess))
     return np.asarray(returns, dtype=np.float64)
 
 
@@ -79,15 +94,21 @@ def signed_ratio(numerator: float, baseline: float, floor: float) -> float | Non
     return numerator / baseline
 
 
-def market_suppression(hedged: float, baseline: float, floor: float) -> float | None:
-    """Measure the reduction in absolute market exposure."""
+def exposure_suppression(hedged: float, baseline: float, floor: float) -> float | None:
+    """Measure the reduction in absolute target exposure."""
     if abs(baseline) <= floor:
         return None
     return 1 - abs(hedged) / abs(baseline)
 
 
+market_suppression = exposure_suppression
+
+
 def evaluate_policies(
-    rows: list[WeeklyReturn], config: ComparisonConfig
+    rows: list[WeeklyReturn],
+    config: ComparisonConfig,
+    *,
+    target: Factor = Factor.MARKET,
 ) -> ComparisonResult:
     """Size from past quarters and refit all policies on common held-out weeks."""
     if not rows:
@@ -123,12 +144,12 @@ def evaluate_policies(
             skipped += 1
             continue
         exposures, full_rank = _fit_exposures(training, _tradable_returns(training))
-        cop_market, spy_market = exposures[1]
-        if not full_rank or abs(spy_market) <= config.coefficient_floor:
+        cop_target, fund_target = exposures[target]
+        if not full_rank or abs(fund_target) <= config.coefficient_floor:
             skipped += 1
             continue
 
-        weights = -fractions * cop_market / spy_market
+        weights = -fractions * cop_target / fund_target
         test_returns = _tradable_returns(test_rows)
         borrow_cost = np.maximum(-weights, 0) * weekly_borrow_rate
         net_pnl = test_returns[:, :1] + test_returns[:, 1:] * weights - borrow_cost
@@ -150,8 +171,8 @@ def evaluate_policies(
     if not full_rank:
         raise ValueError("held-out exposure regression lacks full rank")
 
-    baseline_oil = float(exposures[0, 0])
-    baseline_market = float(exposures[1, 0])
+    baseline_oil = float(exposures[Factor.OIL, 0])
+    baseline_target = float(exposures[target, 0])
     worst_weeks = pnl.min(axis=0)
     policies: list[PolicyResult] = []
     for column, fraction in enumerate(FRACTIONS):
@@ -163,7 +184,9 @@ def evaluate_policies(
                 float(worst_weeks[column]),
                 (oil, market, yields, dollar),
                 signed_ratio(oil, baseline_oil, config.coefficient_floor),
-                market_suppression(market, baseline_market, config.coefficient_floor),
+                exposure_suppression(
+                    float(exposures[target, column]), baseline_target, config.coefficient_floor
+                ),
             )
         )
     return ComparisonResult(
@@ -173,7 +196,7 @@ def evaluate_policies(
         skipped,
         tuple(policies),
         sum(peer_returns) / len(held_rows),
-        float(exposures[0, -1]),
+        float(exposures[Factor.OIL, -1]),
     )
 
 
@@ -183,3 +206,18 @@ def run_comparison(input_dir: Path, config: ComparisonConfig) -> ComparisonResul
     marks = weekly_marks(series)
     rows = weekly_returns(marks, config)
     return evaluate_policies(rows, config)
+
+
+def run_rate_dollar_comparison(
+    input_dir: Path, config: ComparisonConfig, settings: RateDollarConfig
+) -> tuple[ComparisonResult, ComparisonResult]:
+    """Compare yield and dollar hedges using one shared weekly input calendar."""
+    symbols = (settings.ief_symbol, settings.uup_symbol)
+    series = load_daily_series(input_dir, config, fund_symbols=symbols)
+    marks = weekly_marks(series)
+    yield_rows = weekly_returns(marks, config, hedge_symbol=settings.ief_symbol)
+    dollar_rows = weekly_returns(marks, config, hedge_symbol=settings.uup_symbol)
+    return (
+        evaluate_policies(yield_rows, config, target=Factor.YIELD),
+        evaluate_policies(dollar_rows, config, target=Factor.DOLLAR),
+    )

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from math import isfinite
 from pathlib import Path
+from typing import Sequence
 
 from cop_spy_comparison.config import ComparisonConfig
 
@@ -26,7 +27,7 @@ class WeeklyReturn:
     friday: date
     features: Features
     cop_excess: float
-    spy_excess: float
+    hedge_excess: float
     peer_spread: float
 
 
@@ -54,11 +55,13 @@ def read_series(path: Path, column: str, *, positive: bool) -> dict[date, float]
 
 
 def load_daily_series(
-    input_dir: Path, config: ComparisonConfig
+    input_dir: Path, config: ComparisonConfig, *, fund_symbols: Sequence[str] | None = None
 ) -> dict[str, dict[date, float]]:
-    """Load the four tradable and five reference series."""
+    """Load the selected tradables and five reference series."""
     series: dict[str, dict[date, float]] = {}
-    symbols = [config.cop_symbol, config.spy_symbol, *config.peer_symbols]
+    if fund_symbols is None:
+        fund_symbols = (config.spy_symbol,)
+    symbols = [config.cop_symbol, *fund_symbols, *config.peer_symbols]
     for symbol in symbols:
         series[symbol] = read_series(
             input_dir / "yahoo" / f"{symbol}.csv", "adjusted_close", positive=True
@@ -113,9 +116,11 @@ def weekly_marks(series: dict[str, dict[date, float]]) -> list[WeeklyMark]:
 
 
 def weekly_returns(
-    marks: list[WeeklyMark], config: ComparisonConfig
+    marks: list[WeeklyMark], config: ComparisonConfig, *, hedge_symbol: str | None = None
 ) -> list[WeeklyReturn]:
     """Calculate returns only across consecutive Friday labels."""
+    if hedge_symbol is None:
+        hedge_symbol = config.spy_symbol
     returns: list[WeeklyReturn] = []
     for previous, current in zip(marks, marks[1:]):
         if current.friday - previous.friday != timedelta(days=7):
@@ -124,7 +129,7 @@ def weekly_returns(
         after = current.values
         cash = before[config.cash_series] / 100 / 52
         cop = after[config.cop_symbol] / before[config.cop_symbol] - 1
-        spy = after[config.spy_symbol] / before[config.spy_symbol] - 1
+        hedge = after[hedge_symbol] / before[hedge_symbol] - 1
         peer_mean = 0.0
         for symbol in config.peer_symbols:
             peer_mean += (after[symbol] / before[symbol] - 1) / 2
@@ -135,7 +140,7 @@ def weekly_returns(
             after[config.dollar_series] / before[config.dollar_series] - 1,
         )
         returns.append(
-            WeeklyReturn(current.friday, features, cop - cash, spy - cash, cop - peer_mean)
+            WeeklyReturn(current.friday, features, cop - cash, hedge - cash, cop - peer_mean)
         )
     if not returns:
         raise ValueError("no consecutive weekly observations")
