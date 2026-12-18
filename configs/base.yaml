@@ -1,3 +1,10 @@
 run:
   name: baseline
   seed: 42
+retrieval:
+  start_date: 2017-01-01
+  end_date: 2025-12-31
+  fred_series: [DCOILWTICO, SP500, DGS10, DTWEXBGS, DTB3]
+  yahoo_symbols: [COP, EOG, FANG, USO, SPY, IEF, UUP]
+  output_dir: data/raw
+  timeout_seconds: 30
