@@ -5,9 +5,15 @@ from pathlib import Path
 
 from yaml import YAMLError
 
+from cop_spy_comparison.combined import run_combined_comparison
 from cop_spy_comparison.comparison import run_comparison, run_rate_dollar_comparison
 from cop_spy_comparison.config import ComparisonConfig
-from cop_spy_comparison.report import render_rate_dollar_report, render_report
+from cop_spy_comparison.report import (
+    render_combined_report,
+    render_pure_factor_report,
+    render_rate_dollar_report,
+    render_report,
+)
 from exposure_equalizer.config import load_config
 
 
@@ -20,9 +26,12 @@ def main() -> None:
         experiments[path.stem] = path
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--experiment", choices=tuple(experiments))
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--rate-dollar", action="store_true", help="Compare the rate and dollar hedges"
     )
+    modes.add_argument("--combined", action="store_true", help="Compare combined hedge policies")
+    modes.add_argument("--pure-factor", action="store_true", help="Compare oil-constrained factor knobs")
     arguments = parser.parse_args()
     try:
         config = load_config(config_dir / "base.yaml", experiments.get(arguments.experiment))
@@ -30,7 +39,23 @@ def main() -> None:
             raise ValueError("missing projects.cop_spy_comparison configuration")
         settings = ComparisonConfig.model_validate(config.projects["cop_spy_comparison"])
         input_dir = repo_root / config.retrieval.output_dir
-        if arguments.rate_dollar:
+        if arguments.pure_factor:
+            if settings.combined is None or settings.pure_factor is None:
+                raise ValueError("missing combined or pure_factor configuration")
+            pure_factor = settings.pure_factor
+            result = run_combined_comparison(
+                input_dir, settings, settings.combined, oil_symbol=pure_factor.oil_symbol
+            )
+            destination = repo_root / pure_factor.report_path
+            report = render_pure_factor_report(result, settings, settings.combined)
+        elif arguments.combined:
+            combined = settings.combined
+            if combined is None:
+                raise ValueError("missing combined configuration")
+            combined_result = run_combined_comparison(input_dir, settings, combined)
+            destination = repo_root / combined.report_path
+            report = render_combined_report(combined_result, settings, combined)
+        elif arguments.rate_dollar:
             rate_dollar = settings.rate_dollar
             if rate_dollar is None:
                 raise ValueError("missing rate_dollar configuration")

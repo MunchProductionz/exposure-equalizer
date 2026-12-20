@@ -1,7 +1,9 @@
 """Render hedge comparisons as compact Markdown reports."""
 
+from cop_spy_comparison.combined import CombinedResult
 from cop_spy_comparison.comparison import ComparisonResult
-from cop_spy_comparison.config import ComparisonConfig, RateDollarConfig
+from cop_spy_comparison.config import CombinedConfig, ComparisonConfig, RateDollarConfig
+from cop_spy_comparison.data import Features
 
 
 def _ratio(value: float | None) -> str:
@@ -118,4 +120,153 @@ def render_rate_dollar_report(
         lines.extend(_policy_lines(result, symbol, target_label, "###"))
         lines.extend(_peer_lines(result, config, "###"))
     lines.extend(_method_lines(config, "fund", "Target"))
+    return "\n".join(lines) + "\n"
+
+
+def render_combined_report(
+    result: CombinedResult, config: ComparisonConfig, settings: CombinedConfig
+) -> str:
+    """Format the common-calendar comparison of individual and combined hedges."""
+    spy_symbol, ief_symbol, uup_symbol = result.symbols
+    lines = [
+        f"# {config.cop_symbol} combined hedge comparison",
+        "",
+        f"The held-out period runs from {result.first_friday} to {result.last_friday} "
+        f"and covers {result.weeks} common weeks. The fit skipped {result.skipped_quarters} eligible quarters.",
+        "",
+        "## Held-out attribution and performance",
+        "",
+        "| Policy | Oil retention | Unwanted risk, annualized | Risk reduction | "
+        "Unexplained volatility, annualized | Worst net weekly excess return |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for policy in result.policies:
+        lines.append(
+            f"| {policy.name} | {_ratio(policy.oil_retention)} | {policy.unwanted_risk:.2%} | "
+            f"{_ratio(policy.risk_reduction)} | {policy.residual_volatility:.2%} | {policy.worst_week:.2%} |"
+        )
+    lines.extend([
+        "",
+        "## Hedge holdings",
+        "",
+        f"| Policy | Average {spy_symbol} | Average {ief_symbol} | Average {uup_symbol} "
+        "| Max gross hedge |",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for policy in result.policies:
+        spy, ief, uup = policy.average_weights
+        lines.append(
+            f"| {policy.name} | {spy:.2%} | {ief:.2%} | {uup:.2%} | {policy.max_gross:.2%} |"
+        )
+    lines.extend([
+        "",
+        "## Method",
+        "",
+        f"Quarterly sizing uses the preceding {config.lookback_years} calendar years of weekly "
+        "returns with an intercept and all four reference factors. Individual hedges target their "
+        "respective exposures. The combined hedge solves for zero market, yield and dollar "
+        "exposure using all fund cross-loadings. Weights remain fixed within each quarter. "
+        f"The maximum permitted row-normalized condition number is {settings.max_condition_number:g}.",
+        "",
+        f"Weights are signed notionals per dollar of original {config.cop_symbol} capital. "
+        "Average weights are weighted by weeks. Maximum gross hedge is the largest sum of "
+        "absolute fund notionals across quarters, excluding the original COP position.",
+        "",
+        f"Trading costs are {config.trading_cost_bps:g} bp per unit of absolute weight change "
+        f"per leg. Annual borrow costs are {config.annual_borrow_cost_bps:g} bp on short fund "
+        "notional. Costs start from zero holdings and use the prior evaluated weights thereafter. "
+        "Intra-quarter rebalancing and final liquidation are excluded. Weekly cash uses the prior "
+        "three-month bill discount-rate quote divided by 100 and 52.",
+        "",
+        "Each policy's net excess P&L is regressed on the four drivers over pooled held-out weeks "
+        "for retrospective attribution. Unwanted risk is the sample standard deviation of the "
+        "summed market, yield and dollar contributions, multiplied by the square root of 52. "
+        "Unexplained volatility uses the regression residuals with the same annualization. "
+        "Oil retention is the signed ratio to unhedged oil exposure. Risk reduction is one minus "
+        "the ratio to unhedged unwanted risk. Ratios are unavailable when the baseline is near zero.",
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def _exposure_cells(coefficients: Features) -> str:
+    """Format oil, market, yield, and dollar sensitivities in report units."""
+    oil, market, yield_beta, dollar = coefficients
+    return f"{oil * 100:.4f} | {market:.4f} | {yield_beta * 10_000:.4f} | {dollar:.4f}"
+
+
+def render_pure_factor_report(
+    result: CombinedResult, config: ComparisonConfig, settings: CombinedConfig
+) -> str:
+    """Compare calibrated standalone knobs and their effects on COP policies."""
+    factor_columns = "Oil (% / $1 per barrel) | Market (% / 1%) | Yield (bp / bp) | Dollar (% / 1%)"
+    lines = [
+        f"# {config.cop_symbol} pure-factor hedge comparison",
+        "",
+        f"Held out {result.weeks} common weeks from {result.first_friday} to {result.last_friday}. "
+        f"The existing comparison skipped {result.skipped_quarters} eligible quarters.",
+        "",
+        "## COP hedge comparison",
+        "",
+        f"| Policy | Oil retention | {factor_columns} | Unwanted risk, annualized | "
+        "Risk reduction | Unexplained volatility, annualized | Worst week |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for policy in result.policies:
+        lines.append(
+            f"| {policy.name} | {_ratio(policy.oil_retention)} | "
+            f"{_exposure_cells(policy.coefficients)} | {policy.unwanted_risk:.2%} | "
+            f"{_ratio(policy.risk_reduction)} | {policy.residual_volatility:.2%} | "
+            f"{policy.worst_week:.2%} |"
+        )
+    holdings_columns = " | ".join(result.symbols)
+    lines.extend([
+        "",
+        "## COP hedge holdings and costs",
+        "",
+        f"| Policy | {holdings_columns} | Maximum gross hedge | Trading and borrow cost |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ])
+    for policy in result.policies:
+        holdings = " | ".join(f"{weight:.2%}" for weight in policy.average_weights)
+        lines.append(
+            f"| {policy.name} | {holdings} | {policy.max_gross:.2%} | {policy.cumulative_cost:.2%} |"
+        )
+    lines.extend([
+        "",
+        "## Standalone knobs on the same weeks",
+        "",
+        f"| Knob | {factor_columns} | Trading and borrow cost |",
+        "|---|---:|---:|---:|---:|---:|",
+    ])
+    for knob in result.knobs:
+        lines.append(
+            f"| {knob.name} | {_exposure_cells(knob.coefficients)} | {knob.cumulative_cost:.2%} |"
+        )
+    lines.extend([
+        "",
+        "## Method",
+        "",
+        f"Each quarterly fit uses the preceding {config.lookback_years} calendar years of weekly "
+        f"returns. Each pure basket uses {' / '.join(result.symbols)} and is fitted independently "
+        "of COP. The calibration target is +1 in the displayed units for its named driver "
+        "and zero for the other three, including WTI spot. The standalone raw ETFs are scaled "
+        "to the same calibration targets for their respective drivers.",
+        "",
+        "Each pure COP hedge scales its basket by the requested fraction of COP's estimated "
+        "target sensitivity with the opposite sign. The pure combined policies sum the basket "
+        "positions before charging costs. The three-fund combined policies use the original "
+        "market, yield, and dollar targets. "
+        f"The row-normalized condition limit is {settings.max_condition_number:g}.",
+        "",
+        f"Costs are {config.trading_cost_bps:g} bp per unit traded and "
+        f"{config.annual_borrow_cost_bps:g} bp annualized on short notional. COP weights and "
+        "cumulative costs are reported per dollar of original COP capital. Standalone costs are "
+        "per unit of the normalized basket. Held-out sensitivities are pooled estimates on net excess P&L. "
+        "Oil retention is the signed oil beta relative to unhedged COP. Unwanted risk is the "
+        "annualized volatility of the summed market, yield, and dollar contributions.",
+        "",
+        f"{result.symbols[-1]} provides traded oil exposure while spot WTI remains the reference. "
+        "Tracking differences and changes in ETF sensitivities can leave residual oil exposure "
+        "out of sample.",
+    ])
     return "\n".join(lines) + "\n"

@@ -27,3 +27,9 @@ projects:
       ief_symbol: IEF
       uup_symbol: UUP
       report_path: outputs/iteration_3/cop_rate_dollar_comparison.md
+    combined:
+      report_path: outputs/iteration_4/cop_combined_hedge.md
+      max_condition_number: 100.0
+    pure_factor:
+      oil_symbol: USO
+      report_path: outputs/iteration_5/cop_pure_factor_comparison.md
