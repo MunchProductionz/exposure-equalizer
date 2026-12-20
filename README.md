@@ -88,6 +88,17 @@ The default report is `outputs/iteration_5/cop_pure_factor_comparison.md`.
 See the [iteration 5 spec](docs/specs/iteration_5/cop_pure_factor_knobs.md) for
 the calibration targets and evaluation.
 
+Compare the credit, inflation compensation, and equity volatility knobs with
+their simpler starting trades and the Iteration 5 COP hedge.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop --macro-factors
+```
+
+The default report is `outputs/iteration_6/cop_macro_factor_comparison.md`.
+See the [iteration 6 spec](docs/specs/iteration_6/cop_macro_factor_knobs.md) for
+the Baa credit benchmark, seven-driver fit, and backtest results.
+
 Run the retrieval and comparison tests together with the whole workspace installed.
 
 ```sh

@@ -8,6 +8,8 @@ from yaml import YAMLError
 from cop_spy_comparison.combined import run_combined_comparison
 from cop_spy_comparison.comparison import run_comparison, run_rate_dollar_comparison
 from cop_spy_comparison.config import ComparisonConfig
+from cop_spy_comparison.macro import run_macro_comparison
+from cop_spy_comparison.macro_report import render_macro_report
 from cop_spy_comparison.report import (
     render_combined_report,
     render_pure_factor_report,
@@ -32,6 +34,7 @@ def main() -> None:
     )
     modes.add_argument("--combined", action="store_true", help="Compare combined hedge policies")
     modes.add_argument("--pure-factor", action="store_true", help="Compare oil-constrained factor knobs")
+    modes.add_argument("--macro-factors", action="store_true", help="Compare three macro factor knobs")
     arguments = parser.parse_args()
     try:
         config = load_config(config_dir / "base.yaml", experiments.get(arguments.experiment))
@@ -39,7 +42,14 @@ def main() -> None:
             raise ValueError("missing projects.cop_spy_comparison configuration")
         settings = ComparisonConfig.model_validate(config.projects["cop_spy_comparison"])
         input_dir = repo_root / config.retrieval.output_dir
-        if arguments.pure_factor:
+        if arguments.macro_factors:
+            macro_settings = settings.macro_factors
+            if macro_settings is None:
+                raise ValueError("missing macro_factors configuration")
+            macro_result = run_macro_comparison(input_dir, settings)
+            destination = repo_root / macro_settings.report_path
+            report = render_macro_report(macro_result, settings, macro_settings)
+        elif arguments.pure_factor:
             if settings.combined is None or settings.pure_factor is None:
                 raise ValueError("missing combined or pure_factor configuration")
             pure_factor = settings.pure_factor

@@ -4,8 +4,8 @@ run:
 retrieval:
   start_date: 2017-01-01
   end_date: 2025-12-31
-  fred_series: [DCOILWTICO, SP500, DGS10, DTWEXBGS, DTB3]
-  yahoo_symbols: [COP, EOG, FANG, USO, SPY, IEF, UUP]
+  fred_series: [DCOILWTICO, SP500, DGS10, DTWEXBGS, DTB3, BAA10Y, T10YIE, VIXCLS]
+  yahoo_symbols: [COP, EOG, FANG, USO, SPY, IEF, UUP, IGHG, TIP, VIXY]
   output_dir: data/raw
   timeout_seconds: 30
 projects:
@@ -33,3 +33,11 @@ projects:
     pure_factor:
       oil_symbol: USO
       report_path: outputs/iteration_5/cop_pure_factor_comparison.md
+    macro_factors:
+      credit_series: BAA10Y
+      inflation_series: T10YIE
+      volatility_series: VIXCLS
+      credit_symbol: IGHG
+      inflation_symbol: TIP
+      volatility_symbol: VIXY
+      report_path: outputs/iteration_6/cop_macro_factor_comparison.md
