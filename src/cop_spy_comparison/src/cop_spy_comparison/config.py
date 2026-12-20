@@ -35,6 +35,30 @@ class PureFactorConfig(BaseModel):
     report_path: str = Field(min_length=1)
 
 
+class MacroFactorConfig(BaseModel):
+    """Settings for the credit, inflation compensation, and volatility comparison."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    credit_series: SeriesId
+    inflation_series: SeriesId
+    volatility_series: SeriesId
+    credit_symbol: SeriesId
+    inflation_symbol: SeriesId
+    volatility_symbol: SeriesId
+    report_path: str = Field(min_length=1)
+
+    @property
+    def references(self) -> tuple[str, str, str]:
+        """Return the additional references in regression order."""
+        return self.credit_series, self.inflation_series, self.volatility_series
+
+    @property
+    def symbols(self) -> tuple[str, str, str]:
+        """Return the starting funds in driver order."""
+        return self.credit_symbol, self.inflation_symbol, self.volatility_symbol
+
+
 class ComparisonConfig(BaseModel):
     """Settings for the walk-forward comparison and its report."""
 
@@ -56,6 +80,7 @@ class ComparisonConfig(BaseModel):
     rate_dollar: RateDollarConfig | None = None
     combined: CombinedConfig | None = None
     pure_factor: PureFactorConfig | None = None
+    macro_factors: MacroFactorConfig | None = None
 
     @model_validator(mode="after")
     def validate_symbols(self) -> Self:
@@ -72,6 +97,9 @@ class ComparisonConfig(BaseModel):
             self.dollar_series,
             self.cash_series,
         ]
+        if self.macro_factors is not None:
+            tradables.extend(self.macro_factors.symbols)
+            references.extend(self.macro_factors.references)
         if len(set(tradables)) != len(tradables):
             raise ValueError("tradable symbols must be distinct")
         if len(set(references)) != len(references):

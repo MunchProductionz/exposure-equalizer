@@ -11,9 +11,9 @@ Use a common library of knobs across securities, sectors, and indexes. Each knob
 | Yield-curve slope | Changes in the gap between short- and long-term yields | Opposing short- and long-maturity government bond positions sized to offset parallel shifts | Pending |
 | Currency | Exchange-rate moves against the investor's base currency | FX forwards or futures by currency, or a dollar-basket instrument for broad USD exposure | UUP hedge implemented for the broad U.S. dollar |
 | Commodities | Broad commodity moves or moves in a named commodity | Diversified commodity futures basket or futures on the named commodity | Crude oil sensitivity measured. WTI knob pending. |
-| Credit spreads | Changes in the extra yield corporate borrowers pay over government bonds | Corporate bond index position paired with an opposing duration-matched government bond position | Pending |
-| Inflation compensation | Changes in the spread between nominal and inflation-linked government yields | Inflation-linked government bonds paired with opposing duration-matched nominal bonds | Pending |
-| Equity volatility | Changes in expected stock-market volatility | Volatility index futures for the relevant equity market, such as VIX futures for U.S. equities | Pending |
+| Credit spreads | Changes in the extra yield corporate borrowers pay over government bonds | Corporate bond index position paired with an opposing duration-matched government bond position | Investment-grade proxy backtested in Iteration 6 |
+| Inflation compensation | Changes in the spread between nominal and inflation-linked government yields | Inflation-linked government bonds paired with opposing duration-matched nominal bonds | TIP-led basket backtested in Iteration 6 |
+| Equity volatility | Changes in expected stock-market volatility | Volatility index futures for the relevant equity market, such as VIX futures for U.S. equities | VIXY-led basket backtested in Iteration 6 |
 
 ### Existing SPY, IEF, and UUP hedges
 
@@ -56,7 +56,7 @@ FRED supplies only three years of the high-yield spread series. A longer credit 
 | Market liquidity | Changes in the cost or difficulty of trading | Research candidate using matched baskets with different trading liquidity | Pending |
 | Growth surprises | Economic activity coming in stronger or weaker than expected | Research candidate pairing cyclical and defensive equity baskets | Pending |
 
-Fit **credit spreads**, **inflation compensation**, and **equity volatility** next to expand the common library.
+[Iteration 6](../specs/iteration_6/cop_macro_factor_knobs.md) backtests all three macro knobs. It uses the longer public Baa–Treasury spread with IGHG for the credit case, TIP for inflation compensation, and VIXY for volatility. The high-yield benchmark and instruments above remain candidates.
 
 ## Sector tree
 

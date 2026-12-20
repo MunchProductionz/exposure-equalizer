@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from cop_spy_comparison.backtest import quarter_pnl
 from cop_spy_comparison.comparison import (
     Factor,
     FloatArray,
@@ -157,8 +158,6 @@ def evaluate_combined(
     weight_sum = np.zeros_like(previous_weights)
     max_gross = np.zeros(len(includes_cop))
     cumulative_cost = np.zeros(len(includes_cop))
-    trading_rate = config.trading_cost_bps / 10_000
-    weekly_borrow_rate = config.annual_borrow_cost_bps / 10_000 / 52
     skipped = 0
     for training, test in quarter_windows(sorted_rows, config.lookback_years):
         if len(features[training]) < 5:
@@ -182,11 +181,8 @@ def evaluate_combined(
                     f"{sorted_rows[test.start].friday}; cannot compare on the existing held-out weeks"
                 )
         test_targets = targets[test]
-        borrow_cost = np.maximum(-weights, 0).sum(axis=1) * weekly_borrow_rate
-        trading_cost = np.abs(weights - previous_weights).sum(axis=1) * trading_rate
-        net_pnl = test_targets[:, :1] * includes_cop + test_targets[:, 1:] @ weights.T - borrow_cost
-        net_pnl[0] -= trading_cost
-        cumulative_cost += trading_cost + borrow_cost * len(test_targets)
+        net_pnl, cost = quarter_pnl(test_targets, includes_cop, weights, previous_weights, config)
+        cumulative_cost += cost
         quarterly_pnl.append(net_pnl)
         weight_sum += weights * len(test_targets)
         max_gross = np.maximum(max_gross, np.abs(weights).sum(axis=1))
