@@ -1,10 +1,11 @@
 """Fit and evaluate quarterly fund hedge policies without look-ahead."""
 
+from bisect import bisect_left
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import IntEnum
 from pathlib import Path
-from typing import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -61,15 +62,17 @@ class ComparisonResult:
     peer_oil: float
 
 
-def _fit_exposures(
-    rows: Sequence[WeeklyReturn], targets: FloatArray
-) -> tuple[FloatArray, bool]:
-    """Fit the four exposures with an intercept for each target column."""
+def reference_moves(rows: Sequence[WeeklyReturn]) -> FloatArray:
+    """Build the four reference-movement columns in regression order."""
     feature_values: list[Features] = []
     for row in rows:
         feature_values.append(row.features)
-    features = np.asarray(feature_values, dtype=np.float64)
-    design = np.column_stack((np.ones(len(rows)), features))
+    return np.asarray(feature_values, dtype=np.float64)
+
+
+def fit_exposures(features: FloatArray, targets: FloatArray) -> tuple[FloatArray, bool]:
+    """Fit the four exposures with an intercept for each target column."""
+    design = np.column_stack((np.ones(len(features)), features))
     coefficients, _, rank, _ = np.linalg.lstsq(design, targets, rcond=None)
     return coefficients[1:], bool(rank == design.shape[1])
 
@@ -85,6 +88,30 @@ def _tradable_returns(rows: Sequence[WeeklyReturn]) -> FloatArray:
 def quarter_start(day: date) -> date:
     """Return the first day of the calendar quarter containing a date."""
     return date(day.year, 1 + 3 * ((day.month - 1) // 3), 1)
+
+
+def quarter_windows(
+    rows: Sequence[WeeklyReturn], lookback_years: int
+) -> Iterator[tuple[slice, slice]]:
+    """Yield training and test slices for chronological rows with a full lookback."""
+    if not rows:
+        return
+    dates = tuple(row.friday for row in rows)
+    first_friday = dates[0]
+    indices_by_quarter: dict[date, list[int]] = {}
+    for index, day in enumerate(dates):
+        indices_by_quarter.setdefault(quarter_start(day), []).append(index)
+
+    for start, indices in indices_by_quarter.items():
+        if start.year - lookback_years < first_friday.year:
+            continue
+        lookback_start = start.replace(year=start.year - lookback_years)
+        first_expected = lookback_start + timedelta(days=(4 - lookback_start.weekday()) % 7)
+        if first_friday <= first_expected:
+            test_start = indices[0]
+            yield slice(bisect_left(dates, lookback_start), test_start), slice(
+                test_start, indices[-1] + 1
+            )
 
 
 def signed_ratio(numerator: float, baseline: float, floor: float) -> float | None:
@@ -114,11 +141,8 @@ def evaluate_policies(
     if not rows:
         raise ValueError("no weekly returns")
     rows = sorted(rows, key=lambda row: row.friday)
-    first_return = rows[0].friday
-    grouped: dict[date, list[WeeklyReturn]] = {}
-    for row in rows:
-        start = quarter_start(row.friday)
-        grouped.setdefault(start, []).append(row)
+    features = reference_moves(rows)
+    tradable_returns = _tradable_returns(rows)
     held_rows: list[WeeklyReturn] = []
     quarterly_pnl: list[FloatArray] = []
     fractions = np.asarray(FRACTIONS)
@@ -127,37 +151,25 @@ def evaluate_policies(
     trading_rate = config.trading_cost_bps / 10_000
     weekly_borrow_rate = config.annual_borrow_cost_bps / 10_000 / 52
     skipped = 0
-    for start, test_rows in sorted(grouped.items()):
-        if start.year - config.lookback_years < first_return.year:
-            continue
-        lookback_start = start.replace(year=start.year - config.lookback_years)
-        first_possible_friday = lookback_start + timedelta(
-            days=(4 - lookback_start.weekday()) % 7
-        )
-        if first_return > first_possible_friday:
-            continue
-        training: list[WeeklyReturn] = []
-        for row in rows:
-            if lookback_start <= row.friday < start:
-                training.append(row)
-        if len(training) < 5:
+    for training, test in quarter_windows(rows, config.lookback_years):
+        if len(features[training]) < 5:
             skipped += 1
             continue
-        exposures, full_rank = _fit_exposures(training, _tradable_returns(training))
+        exposures, full_rank = fit_exposures(features[training], tradable_returns[training])
         cop_target, fund_target = exposures[target]
         if not full_rank or abs(fund_target) <= config.coefficient_floor:
             skipped += 1
             continue
 
         weights = -fractions * cop_target / fund_target
-        test_returns = _tradable_returns(test_rows)
+        test_returns = tradable_returns[test]
         borrow_cost = np.maximum(-weights, 0) * weekly_borrow_rate
         net_pnl = test_returns[:, :1] + test_returns[:, 1:] * weights - borrow_cost
         net_pnl[0] -= np.abs(weights - previous_weights) * trading_rate
         quarterly_pnl.append(net_pnl)
-        weight_sum += weights * len(test_rows)
+        weight_sum += weights * len(test_returns)
         previous_weights = weights
-        held_rows.extend(test_rows)
+        held_rows.extend(rows[test])
 
     if not held_rows:
         raise ValueError("no eligible held-out weeks after the full lookback")
@@ -167,7 +179,7 @@ def evaluate_policies(
     for row in held_rows:
         peer_returns.append(row.peer_spread)
     targets = np.column_stack((pnl, peer_returns))
-    exposures, full_rank = _fit_exposures(held_rows, targets)
+    exposures, full_rank = fit_exposures(reference_moves(held_rows), targets)
     if not full_rank:
         raise ValueError("held-out exposure regression lacks full rank")
 

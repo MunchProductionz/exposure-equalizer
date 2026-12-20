@@ -66,6 +66,28 @@ The default rate and dollar report is `outputs/iteration_3/cop_rate_dollar_compa
 See the [iteration 3 spec](docs/specs/iteration_3/cop_rate_dollar_comparison.md)
 for the two hedge targets and how retention is calculated.
 
+Compare the combined SPY, IEF, and UUP hedge with the individual hedges on the
+same held-out weeks.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop --combined
+```
+
+The default combined report is `outputs/iteration_4/cop_combined_hedge.md`.
+See the [iteration 4 spec](docs/specs/iteration_4/cop_combined_hedge.md) for the
+joint sizing rule and unwanted risk calculation.
+
+Fit oil-constrained market, yield, and dollar baskets and compare them with the
+existing COP hedges on the same held-out weeks.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop --pure-factor
+```
+
+The default report is `outputs/iteration_5/cop_pure_factor_comparison.md`.
+See the [iteration 5 spec](docs/specs/iteration_5/cop_pure_factor_knobs.md) for
+the calibration targets and evaluation.
+
 Run the retrieval and comparison tests together with the whole workspace installed.
 
 ```sh

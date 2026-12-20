@@ -17,6 +17,24 @@ class RateDollarConfig(BaseModel):
     report_path: str = Field(min_length=1)
 
 
+class CombinedConfig(BaseModel):
+    """Settings for the combined hedge comparison."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    report_path: str = Field(min_length=1)
+    max_condition_number: float = Field(ge=1, allow_inf_nan=False)
+
+
+class PureFactorConfig(BaseModel):
+    """Settings for the oil-constrained pure-factor comparison."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    oil_symbol: SeriesId
+    report_path: str = Field(min_length=1)
+
+
 class ComparisonConfig(BaseModel):
     """Settings for the walk-forward comparison and its report."""
 
@@ -36,6 +54,8 @@ class ComparisonConfig(BaseModel):
     coefficient_floor: float = Field(gt=0, allow_inf_nan=False)
     report_path: str = Field(min_length=1)
     rate_dollar: RateDollarConfig | None = None
+    combined: CombinedConfig | None = None
+    pure_factor: PureFactorConfig | None = None
 
     @model_validator(mode="after")
     def validate_symbols(self) -> Self:
@@ -43,6 +63,8 @@ class ComparisonConfig(BaseModel):
         tradables = [self.cop_symbol, self.spy_symbol, *self.peer_symbols]
         if self.rate_dollar is not None:
             tradables.extend((self.rate_dollar.ief_symbol, self.rate_dollar.uup_symbol))
+        if self.pure_factor is not None:
+            tradables.append(self.pure_factor.oil_symbol)
         references = [
             self.oil_series,
             self.market_series,
