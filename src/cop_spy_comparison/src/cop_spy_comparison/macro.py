@@ -1,5 +1,6 @@
 """Calibrate credit, inflation compensation, and volatility on a seven-driver basis."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -30,6 +31,7 @@ from cop_spy_comparison.sizing import pure_factor_weights, solve_exposures
 MACRO_NAMES = ("Credit", "Inflation", "Volatility")
 MACRO_UNITS = (0.0001, 0.0001, 0.01)
 DRIVER_UNITS = (0.01, 1.0, 0.0001, 1.0, *MACRO_UNITS)
+ALL_SIX_POLICY = "Pure all six"
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class MacroPolicyResult:
     worst_week: float
     max_gross: float
     costs: float
+    gross_cap: float | None
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ class MacroResult:
     symbols: tuple[str, ...]
     policies: tuple[MacroPolicyResult, ...]
     knobs: tuple[MacroKnobResult, ...]
+    typical_moves: tuple[float, ...]
 
 
 def load_macro_inputs(
@@ -145,8 +149,22 @@ def macro_weights(
     return policies, np.vstack((raw_knobs, pure_knobs))
 
 
+def capped_weights(weights: FloatArray, gross_caps: Sequence[float]) -> FloatArray:
+    """Scale all net fund legs together to meet each gross notional cap."""
+    gross = np.abs(weights).sum()
+    scales = np.ones(len(gross_caps))
+    if gross > 0:
+        scales = np.minimum(scales, np.asarray(gross_caps) / gross)
+    return scales[:, None] * weights
+
+
 def evaluate_macro(
-    inputs: MacroInputs, config: ComparisonConfig, condition_limit: float, symbols: tuple[str, ...]
+    inputs: MacroInputs,
+    config: ComparisonConfig,
+    condition_limit: float,
+    symbols: tuple[str, ...],
+    *,
+    gross_caps: Sequence[float] = (),
 ) -> MacroResult:
     """Evaluate normalized knobs and COP hedges on one walk-forward sample."""
     rows = inputs.rows
@@ -164,7 +182,11 @@ def evaluate_macro(
             name = f"{style} {driver.lower()}"
             names.append(name)
             knob_names.append(name)
-    names.extend(("Simple macro combined", "Pure macro combined", "Pure all six"))
+    names.extend(("Simple macro combined", "Pure macro combined", ALL_SIX_POLICY))
+    policy_caps: list[float | None] = [None] * len(names)
+    for cap in gross_caps:
+        names.append(f"{ALL_SIX_POLICY}, {cap * 100:g}% cap")
+        policy_caps.append(cap)
     includes_cop = np.r_[np.ones(len(names)), np.zeros(len(knob_names))]
     previous_weights = np.zeros((len(includes_cop), len(symbols)))
     gross = np.zeros(len(includes_cop))
@@ -184,7 +206,8 @@ def evaluate_macro(
         if fitted is None:
             skipped.append(rows[test.start].friday)
             continue
-        weights = np.vstack(fitted)
+        policies, knobs = fitted
+        weights = np.vstack((policies, capped_weights(policies[-1], gross_caps), knobs))
         net, cost = quarter_pnl(targets[test], includes_cop, weights, previous_weights, config)
         previous_weights = weights
         costs += cost
@@ -216,6 +239,7 @@ def evaluate_macro(
             float(pnl[:, index].min()),
             float(gross[index]),
             float(costs[index]),
+            policy_caps[index],
         ))
     knobs: list[MacroKnobResult] = []
     for index, name in enumerate(knob_names):
@@ -228,7 +252,8 @@ def evaluate_macro(
             float(gross[column]), float(costs[column]), tuple(map(float, previous_weights[column])),
         ))
     return MacroResult(
-        tuple(held_out), tuple(skipped), last_quarter_friday, symbols, tuple(policies), tuple(knobs)
+        tuple(held_out), tuple(skipped), last_quarter_friday, symbols, tuple(policies), tuple(knobs),
+        tuple(map(float, evaluation.std(axis=0, ddof=1))),
     )
 
 
@@ -242,4 +267,7 @@ def run_macro_comparison(input_dir: Path, config: ComparisonConfig) -> MacroResu
         config.pure_factor.oil_symbol, *config.macro_factors.symbols,
     )
     inputs = load_macro_inputs(input_dir, config, config.macro_factors, symbols)
-    return evaluate_macro(inputs, config, config.combined.max_condition_number, symbols)
+    return evaluate_macro(
+        inputs, config, config.combined.max_condition_number, symbols,
+        gross_caps=config.macro_factors.gross_caps or (),
+    )

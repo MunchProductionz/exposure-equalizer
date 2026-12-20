@@ -99,6 +99,15 @@ The default report is `outputs/iteration_6/cop_macro_factor_comparison.md`.
 See the [iteration 6 spec](docs/specs/iteration_6/cop_macro_factor_knobs.md) for
 the Baa credit benchmark, seven-driver fit, and backtest results.
 
+Generate the standalone [COP exposure visualization](docs/specs/iteration_7/cop_exposure_visualization.md)
+to compare the gross caps on the same held-out weeks.
+
+```sh
+uv run --locked --package cop-spy-comparison python -m scripts.compare_cop --macro-html
+```
+
+Open `outputs/iteration_7/cop_exposures.html` in a browser.
+
 Run the retrieval and comparison tests together with the whole workspace installed.
 
 ```sh

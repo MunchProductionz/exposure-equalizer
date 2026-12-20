@@ -94,7 +94,7 @@ def render_macro_report(
         "quarter. The simple knobs are the credit and volatility funds and the inflation fund "
         "paired with a real-yield offset. Scale each to unit sensitivity to its named driver. "
         "The pure baskets target the same unit while setting the other six training betas to zero. "
-        "Each COP policy targets the full estimated exposure to its selected driver or drivers. "
+        "The uncapped COP hedge policies target the full estimated exposure to their selected drivers. "
         "The combined policies net fund positions before charging costs.",
         "",
         "Standalone risk sums all attributed contributions other than the knob's target. COP "
@@ -103,4 +103,14 @@ def render_macro_report(
         "trading and borrowing costs. Gross notional excludes the original COP holding. "
         "ETF futures roll effects enter through adjusted fund returns.",
     ])
+    if settings.gross_caps:
+        lines.extend([
+            "",
+            "The gross-cap policies start from the net all-six hedge and scale all seven ETF "
+            "legs by the same fraction if their gross exceeds the cap. Gross is the sum of "
+            "absolute hedge notionals per dollar of starting COP capital. Proportional scaling "
+            "preserves the hedge's zero training-period oil beta and applies only a fraction "
+            "of the intended non-oil offsets when the cap binds. The cap applies to the "
+            "backtest's quarterly constant-dollar targets.",
+        ])
     return "\n".join(lines) + "\n"

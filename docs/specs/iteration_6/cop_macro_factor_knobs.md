@@ -27,6 +27,19 @@ The run used 300 held-out weeks from April 2020 through December 2025, with no s
 
 The full six-driver hedge retained 98.88% of COP's estimated oil sensitivity and cut measured unwanted risk by 62.99%. The Iteration 5 comparator retained 99.67% and cut unwanted risk by 61.66% under the same seven-driver evaluation. The six-driver hedge reached 570% peak gross notional, versus 268% for the comparator. The pure macro-only combination reduced unwanted risk by 39.83%, versus 55.08% for the simpler macro combination.
 
+## Gross notional cap
+
+At each quarterly calibration, sum the absolute values of the seven net hedge positions per dollar of original COP capital. If that sum exceeds the cap, multiply every hedge leg by the cap divided by the sum. This preserves the zero training-period oil beta and reduces the six offsets proportionally. The cap applies to quarterly constant-dollar targets and excludes the original COP position.
+
+| Gross cap | Annualized unwanted risk | Unwanted risk reduction | Oil retention |
+| --- | ---: | ---: | ---: |
+| 100% | 9.17% | 25.52% | 99.85% |
+| 200% | 6.30% | 48.81% | 99.65% |
+| 268% | 5.26% | 57.30% | 99.38% |
+| Uncapped | 4.56% | 62.99% | 98.88% |
+
+All four rows use the same 300 held-out weeks. The 268% cap is near the Iteration 5 comparator's 267.59% realized peak gross. Set the caps in `projects.cop_spy_comparison.macro_factors.gross_caps`. This experiment keeps the relative weights of the six offsets fixed.
+
 ## Run
 
 ```sh
