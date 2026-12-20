@@ -40,4 +40,6 @@ projects:
       credit_symbol: IGHG
       inflation_symbol: TIP
       volatility_symbol: VIXY
+      gross_caps: [1.0, 2.0, 2.68]
       report_path: outputs/iteration_6/cop_macro_factor_comparison.md
+      html_report_path: outputs/iteration_7/cop_exposures.html

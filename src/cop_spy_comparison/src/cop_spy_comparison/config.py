@@ -1,6 +1,6 @@
 """Validate the settings used by the COP and SPY comparison."""
 
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -47,6 +47,15 @@ class MacroFactorConfig(BaseModel):
     inflation_symbol: SeriesId
     volatility_symbol: SeriesId
     report_path: str = Field(min_length=1)
+    gross_caps: list[Annotated[float, Field(ge=0, allow_inf_nan=False)]] | None = None
+    html_report_path: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_gross_caps(self) -> Self:
+        """Require distinct gross caps so each policy has a unique target."""
+        if self.gross_caps is not None and len(set(self.gross_caps)) != len(self.gross_caps):
+            raise ValueError("gross caps must be distinct")
+        return self
 
     @property
     def references(self) -> tuple[str, str, str]:

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from cop_spy_comparison.macro import MACRO_UNITS, macro_weights
+from cop_spy_comparison.macro import MACRO_UNITS, capped_weights, macro_weights
 
 
 def test_macro_baskets_preserve_oil_and_neutralize_other_training_factors() -> None:
@@ -26,3 +26,17 @@ def test_macro_baskets_preserve_oil_and_neutralize_other_training_factors() -> N
     np.testing.assert_allclose((funds @ knobs[1])[2], 0, atol=1e-12)
     np.testing.assert_allclose(funds @ policies[-2], np.r_[np.zeros(4), -cop[4:]], atol=1e-12)
     np.testing.assert_allclose(cop + funds @ policies[-1], np.r_[cop[0], np.zeros(6)], atol=1e-12)
+
+
+def test_gross_cap_preserves_oil_neutrality_and_leg_proportions() -> None:
+    """Scale a net hedge at active caps and preserve it at inactive caps."""
+    weights = np.array([-2.0, 1.0, 1.0])
+    oil_betas = np.array([1.0, 1.0, 1.0])
+    caps = (0.0, 2.0, 4.0, 5.0)
+
+    capped = capped_weights(weights, caps)
+
+    np.testing.assert_allclose(capped, np.array([0.0, 0.5, 1.0, 1.0])[:, None] * weights)
+    np.testing.assert_allclose(capped @ oil_betas, 0)
+    assert np.all(np.abs(capped).sum(axis=1) <= caps)
+    np.testing.assert_allclose(capped_weights(np.zeros(3), caps), np.zeros((4, 3)))

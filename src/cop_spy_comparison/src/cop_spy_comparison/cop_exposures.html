@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COP hedge exposures</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f0f3f4;
+      --surface: #fff;
+      --ink: #142d35;
+      --muted: #536a72;
+      --line: #dbe3e6;
+      --grid: #e7edef;
+      --before: #647983;
+      --after: #087365;
+      --keep: #e9f5f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font: 15px/1.5 ui-sans-serif, system-ui, sans-serif;
+    }
+    main { width: min(1100px, calc(100% - 3rem)); margin: 3.25rem auto; }
+    h1, h2, p, dl, dd { margin: 0; }
+    .heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 1.5rem;
+      margin-bottom: 1.65rem;
+    }
+    h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; letter-spacing: -.055em; }
+    .period { margin-top: .5rem; color: var(--muted); }
+    .field { display: grid; gap: .35rem; min-width: 11rem; font-weight: 650; }
+    select {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid #a9b9bc;
+      border-radius: .5rem;
+      font: inherit;
+      padding: .65rem .75rem;
+    }
+    select:focus-visible { outline: 2px solid var(--after); outline-offset: 3px; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .85rem;
+      margin-bottom: 1.15rem;
+    }
+    .metrics div, .chart {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: .85rem;
+    }
+    .metrics div { padding: .9rem 1.1rem .95rem; }
+    dt, .caption, .legend, .factor-move, .axis-title, .ticks { color: var(--muted); }
+    dt { font-size: .85rem; font-weight: 600; }
+    dd {
+      font-size: clamp(1.35rem, 4vw, 2.15rem);
+      font-weight: 680;
+      letter-spacing: -.045em;
+      line-height: 1.15;
+      margin-top: .3rem;
+    }
+    .chart { padding: 1.35rem; }
+    .chart-heading { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }
+    h2 { font-size: 1.25rem; letter-spacing: -.025em; }
+    .caption { font-size: .84rem; margin-top: .25rem; }
+    .legend {
+      display: flex;
+      align-items: start;
+      flex-shrink: 0;
+      gap: 1rem;
+      font-size: .83rem;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: .35rem; }
+    .legend i, .mark { width: .62rem; height: .62rem; border-radius: 50%; }
+    .before { background: var(--before); }
+    .after { background: var(--after); }
+    .row, .axis {
+      display: grid;
+      grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr) 9rem;
+      align-items: center;
+      gap: 1rem;
+      padding-inline: .65rem;
+    }
+    .row { min-height: 3.35rem; border-top: 1px solid var(--line); }
+    .row.keep { background: var(--keep); border-top: 0; border-radius: .45rem; }
+    .row.keep + .row { border-top: 0; }
+    .factor-name { font-weight: 650; }
+    .keep-label { color: var(--after); font-size: .72rem; margin-left: .4rem; }
+    .factor-move { font-size: .76rem; }
+    .track {
+      position: relative;
+      height: 100%;
+      min-height: 2.2rem;
+      background:
+        linear-gradient(var(--grid), var(--grid)) 25% 0 / 1px 100% no-repeat,
+        linear-gradient(#a9b9bc, #a9b9bc) 50% 0 / 1px 100% no-repeat,
+        linear-gradient(var(--grid), var(--grid)) 75% 0 / 1px 100% no-repeat;
+    }
+    .track::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      height: 2px;
+      left: min(var(--before-position), var(--after-position));
+      right: calc(100% - max(var(--before-position), var(--after-position)));
+      background: #9db3b6;
+    }
+    .mark { position: absolute; transform: translate(-50%, -50%); }
+    .mark.before { left: var(--before-position); top: calc(50% - 3px); }
+    .mark.after { left: var(--after-position); top: calc(50% + 3px); box-shadow: 0 0 0 1px var(--surface); }
+    .values, .value-labels { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; text-align: right; }
+    .values { font-size: .81rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .before-value { color: var(--muted); }
+    .after-value { color: var(--after); font-weight: 700; }
+    .value-labels { color: var(--muted); font-size: .72rem; }
+    .axis { padding-bottom: .45rem; }
+    .ticks { position: relative; height: 1.15rem; font-size: .72rem; font-variant-numeric: tabular-nums; }
+    .ticks span { position: absolute; transform: translateX(-50%); }
+    .ticks span:first-child { transform: none; }
+    .ticks span:last-child { transform: translateX(-100%); }
+    .axis-title { font-size: .76rem; margin-top: .8rem; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    @media (max-width: 690px) {
+      main { width: calc(100% - 1.25rem); margin: 1.25rem auto; }
+      .heading, .chart-heading { flex-direction: column; align-items: start; gap: .8rem; }
+      .field { width: 100%; }
+      .metrics { gap: .35rem; }
+      .metrics div { padding: .65rem .55rem; }
+      dt { font-size: .72rem; }
+      .chart { padding: .8rem .65rem; }
+      .row, .axis { grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .5rem; padding-inline: .3rem; }
+      .row { padding-block: .4rem; }
+      .track, .ticks { grid-column: 1 / -1; grid-row: 2; }
+      .track { min-height: 1.35rem; }
+      .values, .value-labels { grid-column: 2; grid-row: 1; min-width: 6.35rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="heading">
+      <div>
+        <h1 id="title">COP hedge exposures</h1>
+        <p id="period" class="period"></p>
+      </div>
+      <label class="field" for="cap">Gross hedge cap
+        <select id="cap"></select>
+      </label>
+    </header>
+    <dl class="metrics" aria-live="polite">
+      <div><dt>Unwanted risk removed</dt><dd id="risk"></dd></div>
+      <div><dt>Oil sensitivity retained</dt><dd id="oil"></dd></div>
+      <div><dt>Peak gross hedge</dt><dd id="gross"></dd></div>
+    </dl>
+    <section class="chart" aria-labelledby="chart-title">
+      <header class="chart-heading">
+        <div>
+          <h2 id="chart-title">Before and after hedging</h2>
+          <p class="caption">Estimated return impact of a one-standard-deviation weekly rise in each driver, holding the others fixed.</p>
+        </div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="before"></i> Unhedged</span>
+          <span><i class="after"></i> Hedged</span>
+        </div>
+      </header>
+      <div class="axis" aria-hidden="true">
+        <span></span>
+        <div class="ticks" id="ticks"></div>
+        <div class="value-labels"><span>Unhedged</span><span>Hedged</span></div>
+      </div>
+      <div id="rows"></div>
+      <p class="axis-title">Impact as a share of starting capital. Peak gross excludes the original stock holding.</p>
+    </section>
+    <noscript>The gross-cap selector and exposure chart require JavaScript.</noscript>
+  </main>
+  <script type="application/json" id="backtest-data">__COP_EXPOSURE_DATA__</script>
+  <script>
+    "use strict";
+    const data = JSON.parse(document.getElementById("backtest-data").textContent);
+    const labels = ["WTI crude oil", "Equity market", "10-year real yield", "U.S. dollar",
+      "Credit spread", "Inflation compensation", "Equity volatility"];
+    const policies = [...data.policies].sort((a, b) => {
+      if (a.cap === null) return 1;
+      if (b.cap === null) return -1;
+      return a.cap - b.cap;
+    });
+    const dollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+    const dates = new Intl.DateTimeFormat("en-US", {
+      month: "short", day: "numeric", year: "numeric", timeZone: "UTC"
+    });
+    const percent = (value, digits = 2) => value === null ? "—" :
+      new Intl.NumberFormat("en-US", {style: "percent", minimumFractionDigits: digits,
+        maximumFractionDigits: digits}).format(value);
+    const signed = value => (value >= 0.00005 ? "+" : "") +
+      percent(Math.abs(value) < 0.00005 ? 0 : value);
+    const impact = betas => betas.map((beta, index) => beta * data.typicalMoves[index]);
+    const before = impact(data.unhedgedBetas);
+    const after = policies.map(policy => impact(policy.betas));
+    const largest = Math.max(...before.map(Math.abs), ...after.flat().map(Math.abs), 0.001);
+    const step = Math.pow(10, Math.floor(Math.log10(largest)));
+    const extent = Math.ceil(largest * 1.05 / step) * step;
+    const position = value => 50 * (1 + value / extent) + "%";
+    const cap = document.getElementById("cap");
+    const rows = document.getElementById("rows");
+    const title = data.symbol + " hedge exposures";
+    document.title = title;
+    document.getElementById("title").textContent = title;
+    document.getElementById("period").textContent = data.weeks + " held-out weeks · " +
+      dates.format(new Date(data.firstFriday)) + " to " + dates.format(new Date(data.lastFriday));
+
+    function element(tag, className, content = "") {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = content;
+      return node;
+    }
+
+    function moveLabel(index) {
+      const move = data.typicalMoves[index];
+      if (index === 0) return dollars.format(move) + " / barrel";
+      if (index === 1 || index === 3) return percent(move);
+      return move.toFixed(1) + (index === 6 ? " VIX pts" : " bp");
+    }
+
+    for (const [index, policy] of policies.entries()) {
+      const label = policy.cap === null ? "Uncapped" :
+        new Intl.NumberFormat("en-US", {style: "percent", maximumFractionDigits: 2}).format(policy.cap);
+      cap.add(new Option(label, index));
+      if (policy.cap !== null) cap.selectedIndex = index;
+    }
+
+    const ticks = document.getElementById("ticks");
+    for (const value of [-extent, -extent / 2, 0, extent / 2, extent]) {
+      const tick = element("span", "", value === 0 ? "0" : signed(value));
+      tick.style.left = position(value);
+      ticks.append(tick);
+    }
+
+    function render() {
+      const index = Number(cap.value);
+      const policy = policies[index];
+      document.getElementById("risk").textContent = percent(policy.riskReduction);
+      document.getElementById("oil").textContent = percent(policy.oilRetention);
+      document.getElementById("gross").textContent = percent(policy.gross);
+      const fragment = document.createDocumentFragment();
+      for (const [factor, name] of labels.entries()) {
+        const row = element("div", factor === 0 ? "row keep" : "row");
+        row.dataset.driver = name;
+        const label = element("div", "");
+        const heading = element("div", "factor-name", name);
+        if (factor === 0) heading.append(element("span", "keep-label", "Keep"));
+        label.append(heading, element("div", "factor-move", moveLabel(factor)));
+        const track = element("div", "track");
+        track.setAttribute("aria-hidden", "true");
+        track.style.setProperty("--before-position", position(before[factor]));
+        track.style.setProperty("--after-position", position(after[index][factor]));
+        track.append(element("span", "mark before"), element("span", "mark after"));
+        const values = element("div", "values");
+        const original = element("span", "before-value");
+        original.append(element("span", "sr-only", "Unhedged "), signed(before[factor]));
+        const hedged = element("span", "after-value");
+        hedged.append(element("span", "sr-only", "Hedged "), signed(after[index][factor]));
+        values.append(original, hedged);
+        row.append(label, track, values);
+        fragment.append(row);
+      }
+      rows.replaceChildren(fragment);
+    }
+
+    cap.addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>
